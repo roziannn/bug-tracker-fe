@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bug, ChevronRight, ChevronsUpDown, LogOut, Plus, UserCircle2 } from "lucide-react";
@@ -25,6 +25,8 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { appToast } from "@/lib/app-toast";
+import { requestJson } from "@/lib/request";
+import type { EnvVar } from "@/types";
 
 type AppShellProps = {
   activeNav: "overview" | "issues" | "service-requests" | "kanban" | "teams" | "projects" | "settings" | "audit-trail";
@@ -56,6 +58,21 @@ export function AppShell({
   const router = useRouter();
   const resolvedBreadcrumbs = breadcrumbs?.length ? breadcrumbs : [{ label: title }];
   const { user, clearUser } = useCurrentUser();
+  const [appName, setAppName] = useState("Bug Tracker");
+  const [appVersion, setAppVersion] = useState("1.0.0");
+
+  useEffect(() => {
+    requestJson<EnvVar[]>("/api/env")
+      .then((variables) => {
+        const appEnvironment = process.env.NODE_ENV === "production" ? "Production" : "Development";
+        const current = variables.filter((item) => item.Environment.toLowerCase() === appEnvironment.toLowerCase());
+        const name = current.find((item) => item.Key === "APP_NAME")?.Value?.trim();
+        const version = current.find((item) => item.Key === "APP_VERSION")?.Value?.trim();
+        if (name) setAppName(name);
+        if (version) setAppVersion(version);
+      })
+      .catch(() => undefined);
+  }, []);
 
  
 
@@ -87,8 +104,8 @@ export function AppShell({
     </div>
 
     <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-      <p className="truncate text-sm font-semibold">Bug Tracker</p>
-      <p className="truncate text-xs text-sidebar-foreground/70">Version 1.0.0</p>
+      <p className="truncate text-sm font-semibold">{appName}</p>
+      <p className="truncate text-xs text-sidebar-foreground/70">Version {appVersion}</p>
     </div>
   </div>
 </SidebarHeader>

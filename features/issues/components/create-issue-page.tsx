@@ -16,15 +16,19 @@ import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  criticalityTiers,
-} from "@/features/bug-tracker/data/bug-tracker-data";
 import { appToast } from "@/lib/app-toast";
 import { requestJson } from "@/lib/request";
 import type { Category, Paged, Project, User } from "@/types";
 
 // Tour dijalankan otomatis saat halaman pertama kali dibuka, dan bisa diulang lewat tombol "Take a tour".
 const TOUR_SEEN_KEY = "bug-tracker:create-issue-tour-seen";
+const priorityToCriticality: Record<string, string> = {
+  Critical: "Tier 1 - Critical",
+  High: "Tier 2 - Major",
+  Medium: "Tier 3 - Moderate",
+  Low: "Tier 4 - Minor",
+};
+const criticalityToPriority = Object.fromEntries(Object.entries(priorityToCriticality).map(([priority, tier]) => [tier, priority]));
 
 const tourSteps: TourStep[] = [
   { target: "title", title: "Title", content: "Write a specific title that engineers can easily search for." },
@@ -93,6 +97,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
   const [users, setUsers] = useState<User[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [classifications, setClassifications] = useState<Category[]>([]);
+  const [priorities, setPriorities] = useState<Category[]>([]);
   const [picId, setPicId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [classificationId, setClassificationId] = useState<string | null>(null);
@@ -110,6 +115,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
     requestJson<Paged<User>>("/api/users?pageSize=100").then((result) => setUsers(result.data.filter((user) => user.IsActive))).catch((err) => appToast.error({ title: "Failed to load users", description: err instanceof Error ? err.message : undefined }));
     requestJson<Project[]>("/api/projects").then((result) => setProjects(result.filter((project) => project.IsActive))).catch((err) => appToast.error({ title: "Failed to load projects", description: err instanceof Error ? err.message : undefined }));
     requestJson<Category[]>("/api/categories?category=issue-classification").then((result) => setClassifications(result.filter((category) => category.IsActive))).catch((err) => appToast.error({ title: "Failed to load issue classifications", description: err instanceof Error ? err.message : undefined }));
+    requestJson<Category[]>("/api/categories?category=issue-priority").then((result) => setPriorities(result.filter((category) => category.IsActive))).catch((err) => appToast.error({ title: "Failed to load issue priorities", description: err instanceof Error ? err.message : undefined }));
   }, []);
   useEffect(() => {
     if (!editIssueId) return;
@@ -131,6 +137,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
       .finally(() => setLoadingIssue(false));
   }, [editIssueId]);
   const classificationOptions = classifications.map((item) => ({ value: String(item.Id), label: item.Name, description: item.Description || undefined }));
+  const selectedPriority = criticalityToPriority[criticality] ?? "High";
   const userOptions = users.map((user) => ({ value: String(user.Id), label: user.Name, description: user.Email }));
   const projectOptions = projects.map((project) => ({ value: project.NewId, label: project.Name, description: project.Description || undefined }));
   const hasUploadingEvidence = selectedEvidence.some((file) => file.status === "uploading");
@@ -445,14 +452,14 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
                 <Label htmlFor="issue-criticality">
                   Criticality tier <span className="text-destructive">*</span>
                 </Label>
-                <Select value={criticality} onValueChange={(value) => value && setCriticality(value)}>
-                  <SelectTrigger id="issue-criticality" className="w-full">
-                    <SelectValue placeholder="Pilih criticality tier" />
+                <Select value={selectedPriority} onValueChange={(value) => value && priorityToCriticality[value] && setCriticality(priorityToCriticality[value])}>
+                  <SelectTrigger id="issue-criticality" className="w-full" disabled={!priorities.length}>
+                    <SelectValue placeholder="Pilih issue priority" />
                   </SelectTrigger>
                   <SelectContent>
-                    {criticalityTiers.map((tier) => (
-                      <SelectItem key={tier} value={tier}>
-                        {tier}
+                    {priorities.filter((priority) => priorityToCriticality[priority.Name]).map((priority) => (
+                      <SelectItem key={priority.Id} value={priority.Name}>
+                        {priority.Name}
                       </SelectItem>
                     ))}
                   </SelectContent>

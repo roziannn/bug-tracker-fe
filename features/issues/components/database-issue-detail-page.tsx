@@ -316,6 +316,16 @@ export function DatabaseIssueDetailPage({ id }: { id: string }) {
   async function toggleClosed() {
     if (!issue || changingStatus) return;
     const status = issue.status === "Done" ? "Backlog" : "Done";
+    if (status === "Done") {
+      const missing = [
+        !sanitizeRichText(issue.rootCause).replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim() ? "Root cause" : null,
+        !sanitizeRichText(issue.solution).replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim() ? "Solution" : null,
+      ].filter(Boolean);
+      if (missing.length) {
+        appToast.error({ title: `${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} required`, description: "Save both fields before closing this issue." });
+        return;
+      }
+    }
     setChangingStatus(true);
     try {
       await requestJson(`/api/issues/${encodeURIComponent(id)}`, "PATCH", { status });
@@ -451,7 +461,7 @@ export function DatabaseIssueDetailPage({ id }: { id: string }) {
             <DialogTitle>{selectedEvidence?.name ?? "Evidence preview"}</DialogTitle>
             <DialogDescription>{selectedEvidence ? `${fileSize(selectedEvidence.size)} · Evidence file` : "Preview evidence"}</DialogDescription>
           </DialogHeader>
-          {selectedEvidence?.storageKey ? (() => {
+          {selectedEvidence?.storageKey && issue ? (() => {
             const fileUrl = `/api/issues/${encodeURIComponent(id)}/evidence/${issue.evidence.indexOf(selectedEvidence)}`;
             const image = selectedEvidence.mimeType?.startsWith("image/") ?? /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(selectedEvidence.name);
             const pdf = selectedEvidence.mimeType === "application/pdf" || /\.pdf$/i.test(selectedEvidence.name);

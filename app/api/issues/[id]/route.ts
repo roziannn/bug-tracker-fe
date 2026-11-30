@@ -91,6 +91,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (body?.status !== undefined) {
       if (body.status !== "Done" && body.status !== "Backlog") return fail("Status must be Done or Backlog", 400);
       const session = await getSession();
+      if (body.status === "Done") {
+        const current = await query<{ Solution: string | null; RootCause: string | null }>(
+          `SELECT "Solution", "RootCause" FROM "DATA_Issues"
+           WHERE "IsActive" = true AND ("NewId"::text = $1 OR ('BUG-' || lpad("Id"::text, 3, '0')) = $1) LIMIT 1`,
+          [id]
+        );
+        if (!current[0]) return fail("Issue not found", 404);
+        const hasContent = (value: string | null) => Boolean(value?.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim());
+        const missing = [!hasContent(current[0].RootCause) ? "root cause" : null, !hasContent(current[0].Solution) ? "solution" : null].filter(Boolean);
+        if (missing.length) return fail(`Cannot close issue: ${missing.join(" and ")} ${missing.length === 1 ? "is" : "are"} required`, 400);
+      }
       const updated = await query<{ Id: number; Status: string }>(
         `UPDATE "DATA_Issues" SET "Status" = $2, "UpdatedBy" = $3, "UpdatedDate" = now()
          WHERE "IsActive" = true AND ("NewId"::text = $1 OR ('BUG-' || lpad("Id"::text, 3, '0')) = $1)
