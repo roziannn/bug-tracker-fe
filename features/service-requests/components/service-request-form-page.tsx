@@ -13,18 +13,17 @@ import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { appToast } from "@/lib/app-toast";
 import type { Project } from "@/types";
 
-type AttachmentDraft = { name: string; size: number; mimeType: string; id: string; contentBase64: string };
+type AttachmentDraft = { name: string; size: number; mimeType: string; id: string; storageKey: string };
 const requestTypes = ["New Feature", "Enhancement", "Data/Report Request", "Lainnya"];
 
 function sizeLabel(size: number) { return size >= 1048576 ? `${(size / 1048576).toFixed(1)} MB` : size >= 1024 ? `${Math.round(size / 1024)} KB` : `${size} B`; }
 function plainText(value: string) { return value.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").trim(); }
-function readBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
-    reader.readAsDataURL(file);
-  });
+async function uploadFile(file: File): Promise<AttachmentDraft> {
+  const form = new FormData(); form.set("area", "service-requests"); form.set("file", file);
+  const response = await fetch("/api/uploads", { method: "POST", body: form });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? `Unable to upload ${file.name}`);
+  return { id: crypto.randomUUID(), name: result.name, size: result.size, mimeType: result.mimeType, storageKey: result.storageKey };
 }
 
 export function ServiceRequestFormPage() {
@@ -59,7 +58,7 @@ export function ServiceRequestFormPage() {
     });
     if (accepted.length < files.length) appToast.error({ title: "Some files were skipped", description: "Each attachment must be 5 MB or smaller and all attachments together must be under 15 MB." });
     try {
-      const next = await Promise.all(accepted.map(async (file) => ({ id: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`, name: file.name, size: file.size, mimeType: file.type, contentBase64: await readBase64(file) })));
+      const next = await Promise.all(accepted.map(uploadFile));
       setAttachments((current) => [...current, ...next].slice(0, 20));
     } catch (error) { appToast.error({ title: "Unable to read attachment", description: error instanceof Error ? error.message : undefined }); }
   }
@@ -71,7 +70,7 @@ export function ServiceRequestFormPage() {
     }
     setSaving(true);
     try {
-      const response = await fetch("/api/service-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, title, description, type, priority: "Medium", projectId: projectId || null, businessJustification: justification, requestedTargetDate: targetDate || null, attachments: attachments.map(({ name, size, mimeType, contentBase64 }) => ({ name, size, mimeType, contentBase64 })) }) });
+      const response = await fetch("/api/service-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, title, description, type, priority: "Medium", projectId: projectId || null, businessJustification: justification, requestedTargetDate: targetDate || null, attachments }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "Unable to create service request");
       appToast.success({ title: status === "Draft" ? "Draft saved" : "Request submitted", description: "Your service request was saved." });

@@ -32,7 +32,7 @@ type RequestDetail = {
   activities: { id: number; actor: string; actorRole: string | null; action: string; detail: string; createdAt: string }[];
   issues: { id: string; number: string; title: string }[];
 };
-type NewAttachment = { name: string; size: number; mimeType: string; contentBase64: string };
+type NewAttachment = { name: string; size: number; mimeType: string; storageKey: string };
 const requestTypes = ["New Feature", "Enhancement", "Data/Report Request", "Lainnya"];
 const priorities = ["Low", "Medium", "High", "Critical"];
 const reviewTemplates = ["oke ditampung", "Needs Benchmark", "Architecture Approved", "Security Sign-off"];
@@ -160,15 +160,13 @@ export function ServiceRequestDetailPage({ id }: { id: string }) {
     });
     if (accepted.length < files.length) appToast.error({ title: "Some files were skipped", description: "Add up to 20 attachments, 5 MB each and 15 MB total." });
     try {
-      const encoded = await Promise.all(accepted.map(async (file) => ({
-        name: file.name, size: file.size, mimeType: file.type,
-        contentBase64: await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-          reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
-          reader.readAsDataURL(file);
-        }),
-      })));
+      const encoded = await Promise.all(accepted.map(async (file) => {
+        const form = new FormData(); form.set("area", "service-requests"); form.set("file", file);
+        const response = await fetch("/api/uploads", { method: "POST", body: form });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error ?? `Unable to upload ${file.name}`);
+        return { name: result.name, size: result.size, mimeType: result.mimeType, storageKey: result.storageKey };
+      }));
       setNewAttachments((current) => [...current, ...encoded].slice(0, 20));
     } catch (err) { appToast.error({ title: "Unable to read attachment", description: err instanceof Error ? err.message : undefined }); }
   }
@@ -190,15 +188,13 @@ export function ServiceRequestDetailPage({ id }: { id: string }) {
     }
     setUploadingAttachments(true);
     try {
-      const attachments = await Promise.all(accepted.map(async (file) => ({
-        name: file.name, size: file.size, mimeType: file.type,
-        contentBase64: await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-          reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
-          reader.readAsDataURL(file);
-        }),
-      })));
+      const attachments = await Promise.all(accepted.map(async (file) => {
+        const form = new FormData(); form.set("area", "service-requests"); form.set("file", file);
+        const response = await fetch("/api/uploads", { method: "POST", body: form });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error ?? `Unable to upload ${file.name}`);
+        return { name: result.name, size: result.size, mimeType: result.mimeType, storageKey: result.storageKey };
+      }));
       const response = await fetch(`/api/service-requests/${encodeURIComponent(id)}/attachments`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ attachments }),
       });

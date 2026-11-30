@@ -29,11 +29,11 @@ export async function POST(request: NextRequest) {
     if (title.length > 255 || description.length > 10000 || businessJustification.length > 5000) return fail("One or more fields exceed the allowed length", 400);
     if (body.status === "Submitted" && (!title || !hasText(description) || !hasText(businessJustification) || !body.projectId)) return fail("Complete the required fields before submitting", 400);
     if (body.requestedTargetDate && (typeof body.requestedTargetDate !== "string" || parseDateOnly(body.requestedTargetDate) === null)) return fail("Requested target date is invalid", 400);
-    const attachments: { name: string; size: number; mimeType?: string; contentBase64?: string }[] = [];
+    const attachments: { name: string; size: number; mimeType?: string; storageKey?: string }[] = [];
     if (Array.isArray(body.attachments)) {
       for (const file of body.attachments.slice(0, 20)) {
-        if (typeof file !== "object" || file === null || typeof file.name !== "string" || file.name.length > 255 || !Number.isInteger(file.size) || file.size < 0 || file.size > 5 * 1024 * 1024 || typeof file.contentBase64 !== "string") return fail("Attachments must be under 5 MB each and include their file data", 400);
-        attachments.push({ name: file.name, size: file.size, mimeType: typeof file.mimeType === "string" ? file.mimeType.slice(0, 150) : "", contentBase64: file.contentBase64 });
+        if (typeof file !== "object" || file === null || typeof file.name !== "string" || file.name.length > 255 || !Number.isInteger(file.size) || file.size < 1 || file.size > 5 * 1024 * 1024 || typeof file.storageKey !== "string" || !/^service-requests\/[0-9a-f-]{36}\//i.test(file.storageKey)) return fail("Invalid uploaded attachment", 400);
+        attachments.push({ name: file.name, size: file.size, mimeType: typeof file.mimeType === "string" ? file.mimeType.slice(0, 150) : "", storageKey: file.storageKey });
       }
     }
     if (attachments.reduce((total, file) => total + file.size, 0) > 15 * 1024 * 1024) return fail("Attachments must total 15 MB or less", 400);

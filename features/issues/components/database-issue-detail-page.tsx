@@ -40,7 +40,7 @@ type IssueDetail = {
   pic: string | null;
   project: string | null;
   description: string;
-  evidence: { name: string; size: number }[];
+  evidence: { name: string; size: number; mimeType?: string; storageKey?: string }[];
   createdAt: string;
   createdBy: string | null;
   solution: string;
@@ -449,7 +449,7 @@ export function DatabaseIssueDetailPage({ id }: { id: string }) {
             <FileText className="size-10 text-muted-foreground" />
             <div className="max-w-md space-y-1">
               <p className="text-sm font-medium">File preview is unavailable</p>
-              <p className="text-sm text-muted-foreground">This issue currently stores the evidence filename and size only. The original file is not available to display.</p>
+              {selectedEvidence?.storageKey ? <Button nativeButton={false} render={<a href={`/api/issues/${encodeURIComponent(id)}/evidence/${issue.evidence.indexOf(selectedEvidence)}`} target="_blank" rel="noreferrer" />} variant="outline">Open evidence file</Button> : <p className="text-sm text-muted-foreground">The original file is unavailable for this older evidence entry.</p>}
             </div>
           </div>
         </DialogContent>

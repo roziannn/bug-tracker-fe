@@ -68,6 +68,8 @@ type EvidenceUpload = {
   sizeLabel: string;
   progress: number;
   status: "uploading" | "done";
+  storageKey?: string;
+  mimeType?: string;
 };
 
 function formatFileSize(size: number) {
@@ -113,7 +115,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
     if (!editIssueId) return;
     requestJson<{
       title: string; description: string; classificationId: number | null; criticality: string;
-      picId: number | null; projectId: string | null; status: string; evidence: { name: string; size: number }[];
+      picId: number | null; projectId: string | null; status: string; evidence: { name: string; size: number; mimeType?: string; storageKey?: string }[];
     }>(`/api/issues/${encodeURIComponent(editIssueId)}`)
       .then((issue) => {
         setTitle(issue.title);
@@ -123,7 +125,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
         setPicId(issue.picId === null ? null : String(issue.picId));
         setProjectId(issue.projectId);
         setSavedStatus(["Draft", "Backlog", "Ready", "Investigating", "In review", "Done"].includes(issue.status) ? issue.status as typeof savedStatus : "Backlog");
-        setSelectedEvidence(issue.evidence.map((file, index) => ({ id: `${file.name}-${index}`, name: file.name, size: file.size, sizeLabel: formatFileSize(file.size), progress: 100, status: "done" as const })));
+        setSelectedEvidence(issue.evidence.map((file, index) => ({ id: `${file.name}-${index}`, name: file.name, size: file.size, sizeLabel: formatFileSize(file.size), progress: 100, status: "done" as const, storageKey: file.storageKey, mimeType: file.mimeType })));
       })
       .catch((err) => appToast.error({ title: "Failed to load issue for editing", description: err instanceof Error ? err.message : undefined }))
       .finally(() => setLoadingIssue(false));
@@ -142,37 +144,6 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
     !projectId ? "project" : null,
   ].filter((field): field is string => Boolean(field));
   const isFormComplete = missingRequiredFields.length === 0;
-
-  useEffect(() => {
-    const hasUploadingFile = selectedEvidence.some((file) => file.status === "uploading");
-
-    if (!hasUploadingFile) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      setSelectedEvidence((current) =>
-        current.map((file) => {
-          if (file.status === "done") {
-            return file;
-          }
-
-          const nextProgress = Math.min(
-            100,
-            file.progress + Math.max(6, Math.round((100 - file.progress) * 0.18)),
-          );
-
-          return {
-            ...file,
-            progress: nextProgress,
-            status: nextProgress >= 100 ? "done" : "uploading",
-          };
-        }),
-      );
-    }, 220);
-
-    return () => window.clearInterval(timer);
-  }, [selectedEvidence]);
 
   function handleDeleteEvidence(id: string) {
     setSelectedEvidence((current) => current.filter((file) => file.id !== id));
@@ -212,7 +183,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
       criticality,
       picId: picId ? Number(picId) : null,
       projectId,
-      evidence: selectedEvidence.filter((file) => file.status === "done").map((file) => ({ name: file.name, size: file.size })),
+      evidence: selectedEvidence.filter((file) => file.status === "done").map(({ name, size, mimeType, storageKey }) => ({ name, size, mimeType, storageKey })),
       status,
     };
   }
@@ -352,17 +323,20 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
                       return;
                     }
 
-                    setSelectedEvidence((current) => [
-                      ...current,
-                      ...files.map((file, index) => ({
-                        id: `${file.name}-${file.size}-${Date.now()}-${index}`,
-                        name: file.name,
-                        size: file.size,
-                        sizeLabel: formatFileSize(file.size),
-                        progress: 0,
-                        status: "uploading" as const,
-                      })),
-                    ]);
+                    void Promise.all(files.map(async (file) => {
+                      const id = crypto.randomUUID();
+                      setSelectedEvidence((current) => [...current, { id, name: file.name, size: file.size, sizeLabel: formatFileSize(file.size), progress: 0, status: "uploading" }]);
+                      try {
+                        const form = new FormData(); form.set("area", "issues"); form.set("file", file);
+                        const response = await fetch("/api/uploads", { method: "POST", body: form });
+                        const result = await response.json().catch(() => ({}));
+                        if (!response.ok) throw new Error(result.error ?? `Unable to upload ${file.name}`);
+                        setSelectedEvidence((current) => current.map((item) => item.id === id ? { ...item, progress: 100, status: "done", storageKey: result.storageKey, mimeType: result.mimeType } : item));
+                      } catch (error) {
+                        setSelectedEvidence((current) => current.filter((item) => item.id !== id));
+                        appToast.error({ title: "Evidence upload failed", description: error instanceof Error ? error.message : undefined });
+                      }
+                    }));
                     event.target.value = "";
                   }}
                 />

@@ -49,7 +49,7 @@ export async function GET() {
   }
 }
 
-type EvidenceInput = { name: string; size: number };
+type EvidenceInput = { name: string; size: number; mimeType?: string; storageKey?: string };
 type IssueInput = {
   issueId?: string;
   title?: string;
@@ -74,7 +74,8 @@ export async function POST(req: NextRequest) {
     const status = body.status!;
     const title = body.title?.trim() ?? "";
     const description = body.description?.trim() ?? "";
-    const evidence = Array.isArray(body.evidence) ? body.evidence.filter((file) => typeof file.name === "string" && Number.isFinite(file.size)) : [];
+    const evidence = Array.isArray(body.evidence) ? body.evidence.filter((file) => file && typeof file.name === "string" && file.name.length <= 255 && Number.isInteger(file.size) && file.size >= 0 && (file.storageKey === undefined || (file.size > 0 && file.size <= 5 * 1024 * 1024 && typeof file.storageKey === "string" && /^issues\/[0-9a-f-]{36}\//i.test(file.storageKey)))) : [];
+    if (Array.isArray(body.evidence) && evidence.length !== body.evidence.length) return fail("Invalid issue evidence", 400);
     if (!title) return fail("Title is required", 400);
     if (status !== "Draft" && (!title || !description || !body.classificationId || !body.picId || !body.projectId || !evidence.length)) {
       return fail("Lengkapi semua field wajib dan evidence sebelum submit issue", 400);

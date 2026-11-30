@@ -149,6 +149,7 @@ export function ProjectGantt({
   }
 
   function makeSvg() {
+    if (!chart) return "";
     const labelWidth = 176;
     const headerHeight = 52;
     const rowHeight = 36;

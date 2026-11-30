@@ -13,7 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const rows = await query<{
       id: string; newId: string; title: string; status: string; criticality: string;
       classification: string | null; classificationId: number | null; pic: string | null; picId: number | null; project: string | null; projectId: string | null;
-      description: string; evidence: { name: string; size: number }[]; createdAt: string;
+      description: string; evidence: { name: string; size: number; mimeType?: string; storageKey?: string }[]; createdAt: string;
       createdBy: string | null; solution: string; rootCause: string;
       hasRepairCost: boolean; repairCost: string | null; repairCostDetail: string; repairMethod: string | null;
       additionalInfoSaved: boolean;

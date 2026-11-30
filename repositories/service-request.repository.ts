@@ -19,7 +19,7 @@ export type ServiceRequestInput = {
   requestedTargetDate: string | null;
   estimatedEffort: string;
   status: "Draft" | "Submitted";
-  attachments: { name: string; size: number; mimeType?: string; contentBase64?: string }[];
+  attachments: { name: string; size: number; mimeType?: string; storageKey?: string }[];
 };
 
 export async function updateServiceRequestDraft(id: string, requesterId: number, input: ServiceRequestInput, keptAttachmentIds: number[], submit: boolean, actor: string, updatedBy: string) {
@@ -49,7 +49,7 @@ export async function updateServiceRequestDraft(id: string, requesterId: number,
     );
     await client.query(`UPDATE "DATA_ServiceRequestAttachments" SET "IsActive" = false, "UpdatedBy" = $3, "UpdatedDate" = now() WHERE "ServiceRequestId" = $1 AND "IsActive" = true AND NOT ("Id" = ANY($2::int[]))`, [updated.rows[0].Id, keptAttachmentIds, updatedBy]);
     for (const attachment of input.attachments) {
-      await client.query(`INSERT INTO "DATA_ServiceRequestAttachments" ("ServiceRequestId", "Name", "Size", "MimeType", "Content", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, $6, now())`, [updated.rows[0].Id, attachment.name, attachment.size, attachment.mimeType ?? "", attachment.contentBase64 ? Buffer.from(attachment.contentBase64, "base64") : null, updatedBy]);
+      await client.query(`INSERT INTO "DATA_ServiceRequestAttachments" ("ServiceRequestId", "Name", "Size", "MimeType", "StorageKey", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, $6, now())`, [updated.rows[0].Id, attachment.name, attachment.size, attachment.mimeType ?? "", attachment.storageKey ?? null, updatedBy]);
     }
     const action = submit ? "Request submitted" : current.rows[0].Status === "Returned" ? "Returned request updated" : "Draft updated";
     await client.query(`INSERT INTO "DATA_ServiceRequestActivities" ("ServiceRequestId", "Actor", "Action", "Detail", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, now())`, [updated.rows[0].Id, actor, action, input.title.trim() || "Service request updated", updatedBy]);
@@ -131,7 +131,7 @@ export async function createServiceRequest(input: ServiceRequestInput, requester
     const { Id: requestId, NewId } = inserted.rows[0];
     await client.query(`UPDATE "DATA_ServiceRequests" SET "RequestNumber" = 'SR-' || lpad("Id"::text, greatest(3, length("Id"::text)), '0') WHERE "Id" = $1`, [requestId]);
     for (const attachment of input.attachments) {
-      await client.query(`INSERT INTO "DATA_ServiceRequestAttachments" ("ServiceRequestId", "Name", "Size", "MimeType", "Content", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, $6, now())`, [requestId, attachment.name, attachment.size, attachment.mimeType ?? "", attachment.contentBase64 ? Buffer.from(attachment.contentBase64, "base64") : null, createdBy]);
+      await client.query(`INSERT INTO "DATA_ServiceRequestAttachments" ("ServiceRequestId", "Name", "Size", "MimeType", "StorageKey", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, $6, now())`, [requestId, attachment.name, attachment.size, attachment.mimeType ?? "", attachment.storageKey ?? null, createdBy]);
     }
     await client.query(`INSERT INTO "DATA_ServiceRequestActivities" ("ServiceRequestId", "Actor", "Action", "Detail", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, now())`, [requestId, actor, input.status === "Draft" ? "Draft created" : "Request submitted", input.title || "Service request created", createdBy]);
     await client.query("COMMIT");
@@ -143,15 +143,15 @@ export async function createServiceRequest(input: ServiceRequestInput, requester
 }
 
 export async function getServiceRequestAttachment(id: string, attachmentId: number) {
-  const rows = await query<{ Name: string; Size: number; MimeType: string; Content: Buffer | null }>(
-    `SELECT a."Name", a."Size", a."MimeType", a."Content" FROM "DATA_ServiceRequestAttachments" a
+  const rows = await query<{ Name: string; Size: number; MimeType: string; Content: Buffer | null; StorageKey: string | null }>(
+    `SELECT a."Name", a."Size", a."MimeType", a."Content", a."StorageKey" FROM "DATA_ServiceRequestAttachments" a
      JOIN "DATA_ServiceRequests" sr ON sr."Id" = a."ServiceRequestId"
      WHERE sr."NewId" = $1 AND a."Id" = $2 AND sr."IsActive" = true AND a."IsActive" = true`, [id, attachmentId]
   );
   return rows[0] ?? null;
 }
 
-export async function addServiceRequestAttachments(id: string, attachments: { name: string; size: number; mimeType?: string; contentBase64?: string }[], actor: string, updatedBy: string) {
+export async function addServiceRequestAttachments(id: string, attachments: { name: string; size: number; mimeType?: string; storageKey?: string }[], actor: string, updatedBy: string) {
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
@@ -162,7 +162,7 @@ export async function addServiceRequestAttachments(id: string, attachments: { na
       await client.query("ROLLBACK"); return "attachment-limits" as const;
     }
     for (const file of attachments) {
-      await client.query(`INSERT INTO "DATA_ServiceRequestAttachments" ("ServiceRequestId", "Name", "Size", "MimeType", "Content", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, $6, now())`, [request.rows[0].Id, file.name, file.size, file.mimeType ?? "", file.contentBase64 ? Buffer.from(file.contentBase64, "base64") : null, updatedBy]);
+      await client.query(`INSERT INTO "DATA_ServiceRequestAttachments" ("ServiceRequestId", "Name", "Size", "MimeType", "StorageKey", "CreatedBy", "CreatedDate") VALUES ($1, $2, $3, $4, $5, $6, now())`, [request.rows[0].Id, file.name, file.size, file.mimeType ?? "", file.storageKey ?? null, updatedBy]);
     }
     await client.query(`INSERT INTO "DATA_ServiceRequestActivities" ("ServiceRequestId", "Actor", "Action", "Detail", "CreatedBy", "CreatedDate") VALUES ($1, $2, 'Attachments uploaded', $3, $4, now())`, [request.rows[0].Id, actor, `${attachments.length} file${attachments.length === 1 ? "" : "s"} uploaded`, updatedBy]);
     await client.query("COMMIT");

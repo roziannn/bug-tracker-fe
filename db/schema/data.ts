@@ -178,6 +178,7 @@ export const dataServiceRequestAttachments = pgTable("DATA_ServiceRequestAttachm
   Size: integer("Size").notNull().default(0),
   MimeType: varchar("MimeType", { length: 150 }).notNull().default(""),
   Content: bytea("Content"),
+  StorageKey: text("StorageKey"),
   ...auditColumns,
 });
 

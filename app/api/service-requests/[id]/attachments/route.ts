@@ -12,10 +12,10 @@ export async function POST(request: NextRequest, { params }: Params) {
     const id = (await params).id;
     const body = await request.json().catch(() => null);
     if (!GUID.test(id) || !body || !Array.isArray(body.attachments) || body.attachments.length === 0 || body.attachments.length > 20) return fail("Invalid attachments", 400);
-    const attachments: { name: string; size: number; mimeType?: string; contentBase64?: string }[] = [];
+    const attachments: { name: string; size: number; mimeType?: string; storageKey?: string }[] = [];
     for (const file of body.attachments) {
-      if (!file || typeof file !== "object" || typeof file.name !== "string" || file.name.length > 255 || !Number.isInteger(file.size) || file.size < 0 || file.size > 5 * 1024 * 1024 || typeof file.contentBase64 !== "string") return fail("Attachments must be under 5 MB each and include their file data", 400);
-      attachments.push({ name: file.name, size: file.size, mimeType: typeof file.mimeType === "string" ? file.mimeType.slice(0, 150) : "", contentBase64: file.contentBase64 });
+      if (!file || typeof file !== "object" || typeof file.name !== "string" || file.name.length > 255 || !Number.isInteger(file.size) || file.size < 1 || file.size > 5 * 1024 * 1024 || typeof file.storageKey !== "string" || !/^service-requests\/[0-9a-f-]{36}\//i.test(file.storageKey)) return fail("Invalid uploaded attachment", 400);
+      attachments.push({ name: file.name, size: file.size, mimeType: typeof file.mimeType === "string" ? file.mimeType.slice(0, 150) : "", storageKey: file.storageKey });
     }
     if (attachments.reduce((sum, file) => sum + file.size, 0) > 15 * 1024 * 1024) return fail("Attachments must total 15 MB or less", 400);
     const session = await getSession();

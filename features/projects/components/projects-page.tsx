@@ -168,9 +168,8 @@ const totalPages = Math.max(1, Math.ceil(filteredProjects.length / PAGE_SIZE));
             </div>
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap lg:w-auto lg:justify-end">
               <SearchInput
-                  className="w-full sm:w-auto sm:min-w-56"
+                  className="w-full sm:w-auto sm:min-w-56 border-0 px-0 shadow-none focus-visible:ring-0"
                   aria-label="Search projects"
-                  className="border-0 px-0 shadow-none focus-visible:ring-0"
                   onChange={(event) => {
                     setSearchQuery(event.target.value);
                     setPage(1);

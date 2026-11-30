@@ -483,7 +483,7 @@ function ProjectForm({ project }: { project?: ProjectDetail }) {
                             aria-invalid={submitted && (Boolean(phase.actualStart) !== Boolean(phase.actualEnd) || Boolean(phase.actualStart && phase.actualEnd && parseDateOnly(phase.actualEnd)! < parseDateOnly(phase.actualStart)!)) || undefined}
                             className="flex h-9 min-w-0 w-full cursor-pointer list-none items-center overflow-hidden rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none marker:hidden focus-visible:ring-3 focus-visible:ring-ring/50 aria-[invalid=true]:border-destructive [&::-webkit-details-marker]:hidden"
                           >
-                            <span className="truncate">{formatDateRange(phase.actualStart, phase.actualEnd)}</span>
+                            <span className="truncate">{formatDateRange(phase.actualStart ?? "", phase.actualEnd ?? "")}</span>
                           </summary>
                           <div className="absolute top-full right-0 left-auto z-30 mt-1 grid w-72 gap-3 rounded-md border bg-popover p-3 text-popover-foreground shadow-lg">
                             <label className="grid gap-1 text-xs text-muted-foreground">
