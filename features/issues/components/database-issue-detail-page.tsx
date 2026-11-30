@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, CheckCircle2, FileText, History, Info, Lightbulb, MessageSquare, Pencil, Reply, RotateCcw, Target, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, FileText, History, Info, Lightbulb, LoaderCircle, MessageSquare, Pencil, Reply, RotateCcw, Target, Trash2, X } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { Badge } from "@/components/ui/badge";
@@ -175,6 +175,12 @@ export function DatabaseIssueDetailPage({ id }: { id: string }) {
   const [changingStatus, setChangingStatus] = useState(false);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [selectedEvidence, setSelectedEvidence] = useState<IssueDetail["evidence"][number] | null>(null);
+  const [evidenceImageLoading, setEvidenceImageLoading] = useState(false);
+
+  function openEvidencePreview(file: IssueDetail["evidence"][number]) {
+    setEvidenceImageLoading(true);
+    setSelectedEvidence(file);
+  }
 
   useEffect(() => {
     requestJson<Paged<User>>("/api/users?pageSize=100").then((result) => setUsers(result.data.filter((user) => user.IsActive))).catch(() => setUsers([]));
@@ -343,7 +349,7 @@ export function DatabaseIssueDetailPage({ id }: { id: string }) {
                 <section className="grid gap-4 border-t pt-4 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Issue classification</p><p className="font-medium">{issue.classification || "—"}</p></div><div><p className="text-xs text-muted-foreground">PIC</p><p className="font-medium">{issue.pic || "—"}</p></div><div><p className="text-xs text-muted-foreground">Project</p><p className="font-medium">{issue.project || "—"}</p></div></section>
               </CardContent>
             </Card>
-          <Card className="lg:col-start-2 lg:row-start-1"><CardHeader><CardTitle>Evidence</CardTitle><CardDescription>{issue.evidence.length} attached file{issue.evidence.length === 1 ? "" : "s"}</CardDescription></CardHeader><CardContent className="space-y-3">{issue.evidence.length ? issue.evidence.map((file, index) => <button key={`${file.name}-${index}`} type="button" onClick={() => setSelectedEvidence(file)} className="flex w-full cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><FileText className="size-4 shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{file.name}</p><p className="text-xs text-muted-foreground">{fileSize(file.size)}</p></div><span className="text-xs text-primary">Preview</span></button>) : <p className="text-sm text-muted-foreground">No evidence attached.</p>}</CardContent></Card>
+          <Card className="lg:col-start-2 lg:row-start-1"><CardHeader><CardTitle>Evidence</CardTitle><CardDescription>{issue.evidence.length} attached file{issue.evidence.length === 1 ? "" : "s"}</CardDescription></CardHeader><CardContent className="space-y-3">{issue.evidence.length ? issue.evidence.map((file, index) => <button key={`${file.name}-${index}`} type="button" onClick={() => openEvidencePreview(file)} className="flex w-full cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><FileText className="size-4 shrink-0 text-muted-foreground" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{file.name}</p><p className="text-xs text-muted-foreground">{fileSize(file.size)}</p></div><span className="text-xs text-primary">Preview</span></button>) : <p className="text-sm text-muted-foreground">No evidence attached.</p>}</CardContent></Card>
           <Card className="gap-0 overflow-hidden py-0 lg:col-span-2">
             <Tabs defaultValue="root-cause" className="gap-0">
                 <CardHeader className="gap-0 border-b px-5 py-3 pb-0">
@@ -439,19 +445,20 @@ export function DatabaseIssueDetailPage({ id }: { id: string }) {
           </Card>
         </div>
       ) : null}
-      <Dialog open={Boolean(selectedEvidence)} onOpenChange={(open) => !open && setSelectedEvidence(null)}>
+      <Dialog open={Boolean(selectedEvidence)} onOpenChange={(open) => { if (!open) { setSelectedEvidence(null); setEvidenceImageLoading(false); } }}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{selectedEvidence?.name ?? "Evidence preview"}</DialogTitle>
             <DialogDescription>{selectedEvidence ? `${fileSize(selectedEvidence.size)} · Evidence file` : "Preview evidence"}</DialogDescription>
           </DialogHeader>
-          <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 p-6 text-center">
-            <FileText className="size-10 text-muted-foreground" />
-            <div className="max-w-md space-y-1">
-              <p className="text-sm font-medium">File preview is unavailable</p>
-              {selectedEvidence?.storageKey ? <Button nativeButton={false} render={<a href={`/api/issues/${encodeURIComponent(id)}/evidence/${issue.evidence.indexOf(selectedEvidence)}`} target="_blank" rel="noreferrer" />} variant="outline">Open evidence file</Button> : <p className="text-sm text-muted-foreground">The original file is unavailable for this older evidence entry.</p>}
-            </div>
-          </div>
+          {selectedEvidence?.storageKey ? (() => {
+            const fileUrl = `/api/issues/${encodeURIComponent(id)}/evidence/${issue.evidence.indexOf(selectedEvidence)}`;
+            const image = selectedEvidence.mimeType?.startsWith("image/") ?? /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(selectedEvidence.name);
+            const pdf = selectedEvidence.mimeType === "application/pdf" || /\.pdf$/i.test(selectedEvidence.name);
+            if (image) return <div className="relative flex max-h-[70vh] min-h-64 items-center justify-center overflow-auto rounded-lg bg-muted/20 p-2">{evidenceImageLoading ? <LoaderCircle aria-label="Loading image" className="absolute size-8 animate-spin text-muted-foreground" /> : null}<img src={fileUrl} alt={selectedEvidence.name} onLoad={() => setEvidenceImageLoading(false)} onError={() => setEvidenceImageLoading(false)} className={`max-h-[65vh] max-w-full object-contain ${evidenceImageLoading ? "invisible" : ""}`} /></div>;
+            if (pdf) return <iframe title={selectedEvidence.name} src={fileUrl} className="h-[70vh] w-full rounded-lg border" />;
+            return <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 p-6 text-center"><FileText className="size-10 text-muted-foreground" /><p className="text-sm font-medium">Preview is unavailable for this file type.</p><Button nativeButton={false} render={<a href={fileUrl} target="_blank" rel="noreferrer" />} variant="outline">Open evidence file</Button></div>;
+          })() : <div className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-lg border border-dashed bg-muted/20 p-6 text-center"><FileText className="size-10 text-muted-foreground" /><p className="text-sm text-muted-foreground">The original file is unavailable for this older evidence entry.</p></div>}
         </DialogContent>
       </Dialog>
       <CredentialConfirmDialog open={confirmCloseOpen} onOpenChange={setConfirmCloseOpen} actionLabel="Close issue" onVerified={toggleClosed} />
