@@ -25,8 +25,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { appToast } from "@/lib/app-toast";
-import { requestJson } from "@/lib/request";
-import type { EnvVar } from "@/types";
+import { fallbackBranding, getCachedBranding, loadAppBranding } from "@/lib/app-branding";
 
 type AppShellProps = {
   activeNav: "overview" | "issues" | "service-requests" | "kanban" | "teams" | "projects" | "settings" | "audit-trail";
@@ -58,20 +57,12 @@ export function AppShell({
   const router = useRouter();
   const resolvedBreadcrumbs = breadcrumbs?.length ? breadcrumbs : [{ label: title }];
   const { user, clearUser } = useCurrentUser();
-  const [appName, setAppName] = useState("Bug Tracker");
-  const [appVersion, setAppVersion] = useState("1.0.0");
+  const [branding, setBranding] = useState(getCachedBranding() ?? fallbackBranding);
 
   useEffect(() => {
-    requestJson<EnvVar[]>("/api/env")
-      .then((variables) => {
-        const appEnvironment = process.env.NODE_ENV === "production" ? "Production" : "Development";
-        const current = variables.filter((item) => item.Environment.toLowerCase() === appEnvironment.toLowerCase());
-        const name = current.find((item) => item.Key === "APP_NAME")?.Value?.trim();
-        const version = current.find((item) => item.Key === "APP_VERSION")?.Value?.trim();
-        if (name) setAppName(name);
-        if (version) setAppVersion(version);
-      })
-      .catch(() => undefined);
+    let active = true;
+    loadAppBranding().then((result) => { if (active) setBranding(result); });
+    return () => { active = false; };
   }, []);
 
  
@@ -104,8 +95,8 @@ export function AppShell({
     </div>
 
     <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-      <p className="truncate text-sm font-semibold">{appName}</p>
-      <p className="truncate text-xs text-sidebar-foreground/70">Version {appVersion}</p>
+      <p className="truncate text-sm font-semibold">{branding.name}</p>
+      <p className="truncate text-xs text-sidebar-foreground/70">Version {branding.version}</p>
     </div>
   </div>
 </SidebarHeader>
