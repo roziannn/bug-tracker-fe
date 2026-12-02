@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCurrentUser } from "@/components/app/user-provider";
 import { appToast } from "@/lib/app-toast";
+import { fallbackBranding, getCachedBranding, loadAppBranding } from "@/lib/app-branding";
 
 const highlights = [
   "Kanban triage board with drag and drop workflow",
@@ -36,8 +37,15 @@ export function LoginPage() {
   const router = useRouter();
   const { refreshUser } = useCurrentUser();
   const [isPending, startTransition] = useTransition();
+  const [branding, setBranding] = useState(getCachedBranding() ?? fallbackBranding);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    loadAppBranding().then((result) => { if (active) setBranding(result); });
+    return () => { active = false; };
+  }, []);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -91,7 +99,7 @@ export function LoginPage() {
               <Bug className="size-5" />
             </span>
             <span className="min-w-0">
-              <span className="block text-sm font-semibold">Bug Tracker</span>
+              <span className="block text-sm font-semibold">{branding.name}</span>
             </span>
           </Link>
 

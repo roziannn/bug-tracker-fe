@@ -2,21 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { BriefcaseBusiness, CalendarClock, Download, Edit, Eye, Flag, Pencil, Plus, Search, UserRound } from "lucide-react";
+import { Download, Edit, Eye, Plus } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/shared/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { TableSkeletonRows } from "@/components/ui/table-skeleton";
 import { appToast } from "@/lib/app-toast";
 import { getCurrentStatus, statusLabels, type CurrentStatus } from "@/features/projects/data/current-status";
-import { formatDate, parseDateOnly, todayDateOnly } from "@/lib/date";
+import { formatDate, todayDateOnly } from "@/lib/date";
 import { PriorityBadge } from "@/features/projects/components/priority-badge";
 import type { Project } from "@/types";
 
@@ -101,31 +100,6 @@ export function ProjectsPage() {
     [allProjects, today]
   );
 
-  // Angka ringkasan dihitung dari database.
-  const stats = useMemo(() => {
-    if (projects === null || today === null) return null;
-
-    const upcomingGoLive = projects.filter((project) => {
-      const goLive = project.GoLiveDate ? parseDateOnly(project.GoLiveDate) : null;
-      return goLive !== null && goLive >= today;
-    }).length;
-    const inProgress = Array.from(statuses.values()).filter((status) => status?.kind === "active").length;
-
-    return {
-      total: projects.length,
-      upcomingGoLive,
-      inProgress,
-      owners: new Set(projects.map((project) => project.OwnerId)).size,
-    };
-  }, [projects, statuses, today]);
-
-  const highlights = [
-    { label: "Tracked projects", note: "Projects in the portfolio.", icon: BriefcaseBusiness, value: stats?.total },
-    { label: "Upcoming go-lives", note: "Go Live date is today or later.", icon: Flag, value: stats?.upcomingGoLive },
-    { label: "In progress", note: "A phase is running today.", icon: CalendarClock, value: stats?.inProgress },
-    { label: "Project owners", note: "People who own a project.", icon: UserRound, value: stats?.owners },
-  ];
-
 const priorityOptions = useMemo(
   () => Array.from(new Set(allProjects.map((project) => project.Priority))).sort(),
   [allProjects]
@@ -186,37 +160,6 @@ const totalPages = Math.max(1, Math.ceil(filteredProjects.length / PAGE_SIZE));
       }
     >
       <div className="min-w-0 space-y-6">
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {highlights.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <Card key={item.label} className="h-full">
-                <CardHeader className="h-full">
-                  <div className="flex h-full items-start justify-between gap-4">
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <CardDescription className="truncate font-semibold">{item.label}</CardDescription>
-                      <CardDescription className="mt-1 truncate">{item.note}</CardDescription>
-
-                      <div className="mt-3 flex items-center gap-3">
-                        {item.value === undefined ? (
-                          <Skeleton className="h-9 w-12" aria-hidden="true" />
-                        ) : (
-                          <CardTitle className="text-4xl leading-none">{item.value}</CardTitle>
-                        )}
-                      </div>
-                    </div>
-
-                    <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                      <Icon className="size-5" />
-                    </span>
-                  </div>
-                </CardHeader>
-              </Card>
-            );
-          })}
-        </div>
-
         <Card>
           <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 space-y-1.5">
@@ -224,11 +167,9 @@ const totalPages = Math.max(1, Math.ceil(filteredProjects.length / PAGE_SIZE));
               <CardDescription>Every project with its owner, current status, go-live date, and timeline.</CardDescription>
             </div>
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap lg:w-auto lg:justify-end">
-              <div className="flex w-full min-w-0 items-center gap-2 rounded-xl border bg-card px-3 sm:w-auto sm:min-w-56">
-                <Search className="size-4 text-muted-foreground" />
-                <Input
+              <SearchInput
+                  className="w-full sm:w-auto sm:min-w-56 border-0 px-0 shadow-none focus-visible:ring-0"
                   aria-label="Search projects"
-                  className="border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
                   onChange={(event) => {
                     setSearchQuery(event.target.value);
                     setPage(1);
@@ -236,7 +177,6 @@ const totalPages = Math.max(1, Math.ceil(filteredProjects.length / PAGE_SIZE));
                   placeholder="Search project..."
                   value={searchQuery}
                 />
-              </div>
               <Select
                 onValueChange={(value) => {
                   setPriorityFilter(value ?? "all");
@@ -248,7 +188,9 @@ const totalPages = Math.max(1, Math.ceil(filteredProjects.length / PAGE_SIZE));
                   className="h-9 w-auto min-w-[120px] px-2.5"
                   aria-label="Filter by priority"
                 >
-                  <SelectValue placeholder="Priority" />
+                  <SelectValue placeholder="Priority">
+                    {priorityFilter === "all" ? "All priorities" : priorityFilter}
+                  </SelectValue>
                 </SelectTrigger>
 
                 <SelectContent>

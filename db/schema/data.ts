@@ -1,7 +1,21 @@
 // Tabel transaksi / flow: prefix DATA_
-import { date, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, customType, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { auditColumns } from "./_columns";
 import { coreCategory, coreUser } from "./core";
+
+const bytea = customType<{ data: Buffer | null; driverData: Buffer | null }>({ dataType: () => "bytea" });
+
+export const dataDatabaseMonitorSamples = pgTable(
+  "DATA_DatabaseMonitorSamples",
+  {
+    Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+    ServerKey: varchar("ServerKey", { length: 100 }).notNull(),
+    Status: varchar("Status", { length: 10 }).notNull(),
+    LatencyMs: integer("LatencyMs"),
+    CheckedDate: timestamp("CheckedDate", { mode: "string" }).notNull().defaultNow(),
+  },
+  (t) => [index("DATA_DatabaseMonitorSamples_ServerKey_CheckedDate_idx").on(t.ServerKey, t.CheckedDate)]
+);
 
 export const dataProjects = pgTable(
   "DATA_Projects",
@@ -14,6 +28,7 @@ export const dataProjects = pgTable(
       .notNull()
       .references(() => coreUser.Id, { onDelete: "restrict" }),
     Description: text("Description").notNull().default(""),
+    TechStack: jsonb("TechStack").$type<{ category: string; technology: string }[]>().notNull().default([]),
     GoLiveDate: date("GoLiveDate", { mode: "string" }),
     // Low, Medium, atau High (lihat features/projects/data/priorities.ts).
     Priority: varchar("Priority", { length: 10 }).notNull().default("Medium"),
@@ -31,6 +46,8 @@ export const dataProjectPhases = pgTable("DATA_ProjectPhases", {
   Name: varchar("Name", { length: 100 }).notNull(),
   StartDate: date("StartDate", { mode: "string" }).notNull(),
   EndDate: date("EndDate", { mode: "string" }).notNull(),
+  ActualStartDate: date("ActualStartDate", { mode: "string" }),
+  ActualEndDate: date("ActualEndDate", { mode: "string" }),
   Sequence: integer("Sequence").notNull().default(0),
   ...auditColumns,
 });
@@ -82,6 +99,12 @@ export const dataIssues = pgTable("DATA_Issues", {
   Title: varchar("Title", { length: 255 }).notNull().default(""),
   Description: text("Description").notNull().default(""),
   Solution: text("Solution").notNull().default(""),
+  RootCause: text("RootCause").notNull().default(""),
+  HasRepairCost: boolean("HasRepairCost").notNull().default(false),
+  RepairCost: numeric("RepairCost", { precision: 12, scale: 2 }),
+  RepairCostDetail: text("RepairCostDetail").notNull().default(""),
+  RepairMethod: varchar("RepairMethod", { length: 20 }),
+  AdditionalInfoSaved: boolean("AdditionalInfoSaved").notNull().default(false),
   Status: varchar("Status", { length: 30 }).notNull().default("Draft"),
   ClassificationId: integer("ClassificationId").references(() => coreCategory.Id, { onDelete: "set null" }),
   Criticality: varchar("Criticality", { length: 50 }).notNull().default("Tier 2 - Major"),
@@ -108,6 +131,63 @@ export const dataIssueActivity = pgTable("DATA_IssueActivity", {
   Detail: text("Detail").notNull().default(""),
   ...auditColumns,
 });
+
+export const dataServiceRequests = pgTable("DATA_ServiceRequests", {
+  Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+  NewId: uuid("NewId").notNull().defaultRandom().unique(),
+  RequestNumber: varchar("RequestNumber", { length: 20 }).notNull().unique(),
+  Title: varchar("Title", { length: 255 }).notNull().default(""),
+  Description: text("Description").notNull().default(""),
+  Type: varchar("Type", { length: 40 }).notNull().default("Lainnya"),
+  Priority: varchar("Priority", { length: 20 }).notNull().default("Medium"),
+  ProjectId: integer("ProjectId").references(() => dataProjects.Id, { onDelete: "set null" }),
+  RequesterId: integer("RequesterId").references(() => coreUser.Id, { onDelete: "set null" }),
+  PICId: integer("PICId").references(() => coreUser.Id, { onDelete: "set null" }),
+  BusinessJustification: text("BusinessJustification").notNull().default(""),
+  RequestedTargetDate: date("RequestedTargetDate", { mode: "string" }),
+  EstimatedEffort: varchar("EstimatedEffort", { length: 100 }).notNull().default(""),
+  Status: varchar("Status", { length: 30 }).notNull().default("Draft"),
+  ReviewComment: text("ReviewComment").notNull().default(""),
+  ...auditColumns,
+});
+
+export const dataServiceRequestComments = pgTable("DATA_ServiceRequestComments", {
+  Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+  ServiceRequestId: integer("ServiceRequestId").notNull().references(() => dataServiceRequests.Id, { onDelete: "cascade" }),
+  ParentCommentId: integer("ParentCommentId"),
+  AuthorId: integer("AuthorId").references(() => coreUser.Id, { onDelete: "set null" }),
+  Author: varchar("Author", { length: 150 }).notNull(),
+  Body: text("Body").notNull(),
+  ...auditColumns,
+});
+
+export const dataServiceRequestActivities = pgTable("DATA_ServiceRequestActivities", {
+  Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+  ServiceRequestId: integer("ServiceRequestId").notNull().references(() => dataServiceRequests.Id, { onDelete: "cascade" }),
+  Actor: varchar("Actor", { length: 150 }).notNull(),
+  Action: varchar("Action", { length: 100 }).notNull(),
+  Detail: text("Detail").notNull().default(""),
+  CreatedBy: varchar("CreatedBy", { length: 255 }),
+  CreatedDate: timestamp("CreatedDate", { mode: "string" }).notNull().defaultNow(),
+});
+
+export const dataServiceRequestAttachments = pgTable("DATA_ServiceRequestAttachments", {
+  Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+  ServiceRequestId: integer("ServiceRequestId").notNull().references(() => dataServiceRequests.Id, { onDelete: "cascade" }),
+  Name: varchar("Name", { length: 255 }).notNull(),
+  Size: integer("Size").notNull().default(0),
+  MimeType: varchar("MimeType", { length: 150 }).notNull().default(""),
+  Content: bytea("Content"),
+  StorageKey: text("StorageKey"),
+  ...auditColumns,
+});
+
+export const dataServiceRequestIssues = pgTable("DATA_ServiceRequestIssues", {
+  Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+  ServiceRequestId: integer("ServiceRequestId").notNull().references(() => dataServiceRequests.Id, { onDelete: "cascade" }),
+  IssueId: integer("IssueId").notNull().references(() => dataIssues.Id, { onDelete: "cascade" }),
+  ...auditColumns,
+}, (t) => [uniqueIndex("DATA_ServiceRequestIssues_ServiceRequestId_IssueId_key").on(t.ServiceRequestId, t.IssueId)]);
 
 export const dataKanban = pgTable("DATA_Kanban", {
   Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),

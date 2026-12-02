@@ -3,6 +3,7 @@
 import type { FormEvent } from "react";
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CircleHelp, FileUp, Save, SendHorizonal, Trash2, X } from "lucide-react";
 
 import { AppShell } from "@/components/layout/app-shell";
@@ -15,15 +16,19 @@ import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  criticalityTiers,
-} from "@/features/bug-tracker/data/bug-tracker-data";
 import { appToast } from "@/lib/app-toast";
 import { requestJson } from "@/lib/request";
 import type { Category, Paged, Project, User } from "@/types";
 
 // Tour dijalankan otomatis saat halaman pertama kali dibuka, dan bisa diulang lewat tombol "Take a tour".
 const TOUR_SEEN_KEY = "bug-tracker:create-issue-tour-seen";
+const priorityToCriticality: Record<string, string> = {
+  Critical: "Tier 1 - Critical",
+  High: "Tier 2 - Major",
+  Medium: "Tier 3 - Moderate",
+  Low: "Tier 4 - Minor",
+};
+const criticalityToPriority = Object.fromEntries(Object.entries(priorityToCriticality).map(([priority, tier]) => [tier, priority]));
 
 const tourSteps: TourStep[] = [
   { target: "title", title: "Title", content: "Write a specific title that engineers can easily search for." },
@@ -67,6 +72,8 @@ type EvidenceUpload = {
   sizeLabel: string;
   progress: number;
   status: "uploading" | "done";
+  storageKey?: string;
+  mimeType?: string;
 };
 
 function formatFileSize(size: number) {
@@ -82,6 +89,7 @@ function formatFileSize(size: number) {
 }
 
 export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } = {}) {
+  const router = useRouter();
   const uploadId = useId();
   const formId = useId();
   const [title, setTitle] = useState("");
@@ -89,6 +97,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
   const [users, setUsers] = useState<User[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [classifications, setClassifications] = useState<Category[]>([]);
+  const [priorities, setPriorities] = useState<Category[]>([]);
   const [picId, setPicId] = useState<string | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [classificationId, setClassificationId] = useState<string | null>(null);
@@ -96,7 +105,9 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
   const [issueId, setIssueId] = useState<string | null>(editIssueId ?? null);
   const [savedStatus, setSavedStatus] = useState<"Draft" | "Backlog" | "Ready" | "Investigating" | "In review" | "Done">("Draft");
   const [loadingIssue, setLoadingIssue] = useState(Boolean(editIssueId));
-  const [savingIssue, setSavingIssue] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [submittingIssue, setSubmittingIssue] = useState(false);
+  const issueActionInProgress = savingDraft || submittingIssue;
   const [selectedEvidence, setSelectedEvidence] = useState<EvidenceUpload[]>([]);
   // run dinaikkan tiap tour dimulai ulang, supaya selalu mulai dari langkah pertama.
   const [tour, setTour] = useState({ open: false, run: 0 });
@@ -104,12 +115,13 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
     requestJson<Paged<User>>("/api/users?pageSize=100").then((result) => setUsers(result.data.filter((user) => user.IsActive))).catch((err) => appToast.error({ title: "Failed to load users", description: err instanceof Error ? err.message : undefined }));
     requestJson<Project[]>("/api/projects").then((result) => setProjects(result.filter((project) => project.IsActive))).catch((err) => appToast.error({ title: "Failed to load projects", description: err instanceof Error ? err.message : undefined }));
     requestJson<Category[]>("/api/categories?category=issue-classification").then((result) => setClassifications(result.filter((category) => category.IsActive))).catch((err) => appToast.error({ title: "Failed to load issue classifications", description: err instanceof Error ? err.message : undefined }));
+    requestJson<Category[]>("/api/categories?category=issue-priority").then((result) => setPriorities(result.filter((category) => category.IsActive))).catch((err) => appToast.error({ title: "Failed to load issue priorities", description: err instanceof Error ? err.message : undefined }));
   }, []);
   useEffect(() => {
     if (!editIssueId) return;
     requestJson<{
       title: string; description: string; classificationId: number | null; criticality: string;
-      picId: number | null; projectId: string | null; status: string; evidence: { name: string; size: number }[];
+      picId: number | null; projectId: string | null; status: string; evidence: { name: string; size: number; mimeType?: string; storageKey?: string }[];
     }>(`/api/issues/${encodeURIComponent(editIssueId)}`)
       .then((issue) => {
         setTitle(issue.title);
@@ -119,12 +131,13 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
         setPicId(issue.picId === null ? null : String(issue.picId));
         setProjectId(issue.projectId);
         setSavedStatus(["Draft", "Backlog", "Ready", "Investigating", "In review", "Done"].includes(issue.status) ? issue.status as typeof savedStatus : "Backlog");
-        setSelectedEvidence(issue.evidence.map((file, index) => ({ id: `${file.name}-${index}`, name: file.name, size: file.size, sizeLabel: formatFileSize(file.size), progress: 100, status: "done" as const })));
+        setSelectedEvidence(issue.evidence.map((file, index) => ({ id: `${file.name}-${index}`, name: file.name, size: file.size, sizeLabel: formatFileSize(file.size), progress: 100, status: "done" as const, storageKey: file.storageKey, mimeType: file.mimeType })));
       })
       .catch((err) => appToast.error({ title: "Failed to load issue for editing", description: err instanceof Error ? err.message : undefined }))
       .finally(() => setLoadingIssue(false));
   }, [editIssueId]);
   const classificationOptions = classifications.map((item) => ({ value: String(item.Id), label: item.Name, description: item.Description || undefined }));
+  const selectedPriority = criticalityToPriority[criticality] ?? "High";
   const userOptions = users.map((user) => ({ value: String(user.Id), label: user.Name, description: user.Email }));
   const projectOptions = projects.map((project) => ({ value: project.NewId, label: project.Name, description: project.Description || undefined }));
   const hasUploadingEvidence = selectedEvidence.some((file) => file.status === "uploading");
@@ -138,37 +151,6 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
     !projectId ? "project" : null,
   ].filter((field): field is string => Boolean(field));
   const isFormComplete = missingRequiredFields.length === 0;
-
-  useEffect(() => {
-    const hasUploadingFile = selectedEvidence.some((file) => file.status === "uploading");
-
-    if (!hasUploadingFile) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      setSelectedEvidence((current) =>
-        current.map((file) => {
-          if (file.status === "done") {
-            return file;
-          }
-
-          const nextProgress = Math.min(
-            100,
-            file.progress + Math.max(6, Math.round((100 - file.progress) * 0.18)),
-          );
-
-          return {
-            ...file,
-            progress: nextProgress,
-            status: nextProgress >= 100 ? "done" : "uploading",
-          };
-        }),
-      );
-    }, 220);
-
-    return () => window.clearInterval(timer);
-  }, [selectedEvidence]);
 
   function handleDeleteEvidence(id: string) {
     setSelectedEvidence((current) => current.filter((file) => file.id !== id));
@@ -208,14 +190,18 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
       criticality,
       picId: picId ? Number(picId) : null,
       projectId,
-      evidence: selectedEvidence.filter((file) => file.status === "done").map((file) => ({ name: file.name, size: file.size })),
+      evidence: selectedEvidence.filter((file) => file.status === "done").map(({ name, size, mimeType, storageKey }) => ({ name, size, mimeType, storageKey })),
       status,
     };
   }
 
   async function saveDraft() {
-    if (savingIssue || hasUploadingEvidence) return;
-    setSavingIssue(true);
+    if (issueActionInProgress || hasUploadingEvidence) return;
+    if (!title.trim()) {
+      appToast.error({ title: "Title wajib diisi", description: "Isi Title terlebih dahulu sebelum menyimpan draft." });
+      return;
+    }
+    setSavingDraft(true);
     try {
       const result = await requestJson<{ NewId: string; Status: string }>("/api/issues", "POST", issuePayload(editIssueId ? savedStatus : "Draft"));
       setIssueId(result.NewId);
@@ -223,7 +209,7 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
     } catch (err) {
       appToast.error({ title: "Gagal menyimpan draft", description: err instanceof Error ? err.message : undefined });
     } finally {
-      setSavingIssue(false);
+      setSavingDraft(false);
     }
   }
 
@@ -246,15 +232,16 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
       return;
     }
 
-    setSavingIssue(true);
+    setSubmittingIssue(true);
     try {
       const result = await requestJson<{ NewId: string; Status: string }>("/api/issues", "POST", issuePayload("Backlog"));
       setIssueId(null);
       appToast.success({ title: "Issue berhasil disubmit", description: `Issue ID: ${result.NewId}` });
+      router.push("/issues");
     } catch (err) {
       appToast.error({ title: "Gagal submit issue", description: err instanceof Error ? err.message : undefined });
     } finally {
-      setSavingIssue(false);
+      setSubmittingIssue(false);
     }
   }
 
@@ -277,9 +264,6 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="destructive">Tier-aware intake</Badge>
-            <Badge variant="outline">Attachment ready</Badge>
-            <Badge variant="secondary">Project routing</Badge>
             <Button type="button" variant="outline" size="sm" onClick={startTour}>
               <CircleHelp />
               Take a tour
@@ -346,17 +330,20 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
                       return;
                     }
 
-                    setSelectedEvidence((current) => [
-                      ...current,
-                      ...files.map((file, index) => ({
-                        id: `${file.name}-${file.size}-${Date.now()}-${index}`,
-                        name: file.name,
-                        size: file.size,
-                        sizeLabel: formatFileSize(file.size),
-                        progress: 0,
-                        status: "uploading" as const,
-                      })),
-                    ]);
+                    void Promise.all(files.map(async (file) => {
+                      const id = crypto.randomUUID();
+                      setSelectedEvidence((current) => [...current, { id, name: file.name, size: file.size, sizeLabel: formatFileSize(file.size), progress: 0, status: "uploading" }]);
+                      try {
+                        const form = new FormData(); form.set("area", "issues"); form.set("file", file);
+                        const response = await fetch("/api/uploads", { method: "POST", body: form });
+                        const result = await response.json().catch(() => ({}));
+                        if (!response.ok) throw new Error(result.error ?? `Unable to upload ${file.name}`);
+                        setSelectedEvidence((current) => current.map((item) => item.id === id ? { ...item, progress: 100, status: "done", storageKey: result.storageKey, mimeType: result.mimeType } : item));
+                      } catch (error) {
+                        setSelectedEvidence((current) => current.filter((item) => item.id !== id));
+                        appToast.error({ title: "Evidence upload failed", description: error instanceof Error ? error.message : undefined });
+                      }
+                    }));
                     event.target.value = "";
                   }}
                 />
@@ -435,13 +422,13 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
               </p>
             ) : null}
             <div className="flex items-center gap-2" data-tour="actions">
-              <Button variant="outline" type="button" onClick={saveDraft} disabled={loadingIssue || savingIssue || hasUploadingEvidence}>
+              <Button variant="outline" type="button" onClick={saveDraft} disabled={loadingIssue || issueActionInProgress || hasUploadingEvidence}>
                 <Save />
-                {loadingIssue ? "Loading..." : savingIssue ? "Saving..." : editIssueId ? "Save changes" : "Save draft"}
+                {loadingIssue ? "Loading..." : savingDraft ? "Saving..." : editIssueId ? "Save changes" : "Save draft"}
               </Button>
-              <Button disabled={loadingIssue || hasUploadingEvidence || !isFormComplete || savingIssue} form={formId} type="submit">
+              <Button disabled={loadingIssue || hasUploadingEvidence || !isFormComplete || issueActionInProgress} form={formId} type="submit">
                 <SendHorizonal />
-                {savingIssue ? "Submitting..." : "Submit issue"}
+                {submittingIssue ? "Submitting..." : "Submit issue"}
               </Button>
             </div>
           </CardFooter>
@@ -465,14 +452,14 @@ export function CreateIssuePage({ issueId: editIssueId }: { issueId?: string } =
                 <Label htmlFor="issue-criticality">
                   Criticality tier <span className="text-destructive">*</span>
                 </Label>
-                <Select value={criticality} onValueChange={(value) => value && setCriticality(value)}>
-                  <SelectTrigger id="issue-criticality" className="w-full">
-                    <SelectValue placeholder="Pilih criticality tier" />
+                <Select value={selectedPriority} onValueChange={(value) => value && priorityToCriticality[value] && setCriticality(priorityToCriticality[value])}>
+                  <SelectTrigger id="issue-criticality" className="w-full" disabled={!priorities.length}>
+                    <SelectValue placeholder="Pilih issue priority" />
                   </SelectTrigger>
                   <SelectContent>
-                    {criticalityTiers.map((tier) => (
-                      <SelectItem key={tier} value={tier}>
-                        {tier}
+                    {priorities.filter((priority) => priorityToCriticality[priority.Name]).map((priority) => (
+                      <SelectItem key={priority.Id} value={priority.Name}>
+                        {priority.Name}
                       </SelectItem>
                     ))}
                   </SelectContent>

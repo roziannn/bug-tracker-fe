@@ -22,6 +22,7 @@ const rootMenus = [
       { id: "issues.export", label: "Export" },
     ],
   },
+  { id: "service-requests", path: "/service-requests", icon: "ClipboardList", label: "Service Requests", actions: [{ id: "service-requests.create", label: "Create request" }, { id: "service-requests.review", label: "Review request" }, { id: "service-requests.comment", label: "Comment" }] },
   { id: "kanban", path: "/kanban", icon: "KanbanSquare", label: "Kanban", actions: [{ id: "kanban.move", label: "Move card" }] },
   {
     id: "teams", path: "/teams", icon: "Users",
@@ -49,6 +50,7 @@ const rootMenus = [
     ],
   },
   { id: "settings-categories", path: "/settings/category", icon: "FolderOpenDot", label: "Categories", parentId: "settings", actions: [] },
+  { id: "settings-database-monitor", path: "/database-monitor", icon: "Database", label: "Database Monitor", actions: [] },
   { id: "settings-issue-classification", path: "/settings/category/issue-classification", icon: "CircleDot", label: "Issue Classification", parentId: "settings-categories", actions: [] },
 ] as const;
 

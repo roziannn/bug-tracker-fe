@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Bug, ChevronRight, ChevronsUpDown, CreditCard, LogOut, Plus, UserCircle2 } from "lucide-react";
+import { Bug, ChevronRight, ChevronsUpDown, LogOut, Plus, UserCircle2 } from "lucide-react";
 import { useCurrentUser } from "@/components/app/user-provider";
 import { SidebarNavigation } from "@/components/layout/sidebar-navigation";
 import { NotificationDropdown } from "@/components/shared/navigation/notification-dropdown";
@@ -25,9 +25,10 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { appToast } from "@/lib/app-toast";
+import { fallbackBranding, getCachedBranding, loadAppBranding } from "@/lib/app-branding";
 
 type AppShellProps = {
-  activeNav: "overview" | "issues" | "kanban" | "teams" | "projects" | "settings" | "audit-trail";
+  activeNav: "overview" | "issues" | "service-requests" | "kanban" | "teams" | "projects" | "settings" | "audit-trail";
   eyebrow?: string;
   title: string;
   toolbar?: ReactNode;
@@ -56,6 +57,13 @@ export function AppShell({
   const router = useRouter();
   const resolvedBreadcrumbs = breadcrumbs?.length ? breadcrumbs : [{ label: title }];
   const { user, clearUser } = useCurrentUser();
+  const [branding, setBranding] = useState(getCachedBranding() ?? fallbackBranding);
+
+  useEffect(() => {
+    let active = true;
+    loadAppBranding().then((result) => { if (active) setBranding(result); });
+    return () => { active = false; };
+  }, []);
 
  
 
@@ -87,8 +95,8 @@ export function AppShell({
     </div>
 
     <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-      <p className="truncate text-sm font-semibold">Bug Tracker</p>
-      <p className="truncate text-xs text-sidebar-foreground/70">Version 1.0.0</p>
+      <p className="truncate text-sm font-semibold">{branding.name}</p>
+      <p className="truncate text-xs text-sidebar-foreground/70">Version {branding.version}</p>
     </div>
   </div>
 </SidebarHeader>
@@ -133,14 +141,6 @@ export function AppShell({
               <DropdownMenuItem render={<Link href="/profile" />}>
                 <UserCircle2 />
                 Account
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CreditCard />
-                Billing
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Bell />
-                Notifications
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={handleLogout} variant="destructive">

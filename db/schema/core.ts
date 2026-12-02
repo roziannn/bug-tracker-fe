@@ -1,5 +1,5 @@
 // Tabel master / settings: prefix CORE_
-import { boolean, integer, pgTable, text, uuid, varchar, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, timestamp, uuid, varchar, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { auditColumns } from "./_columns";
 
 export const coreRole = pgTable("CORE_Role", {
@@ -102,6 +102,34 @@ export const coreEnv = pgTable(
   },
   (t) => [uniqueIndex("CORE_Env_Environment_Key_key").on(t.Environment, t.Key)]
 );
+
+// PostgreSQL endpoints registered for the database monitoring page. Connection strings
+// are encrypted by the application before they are stored in ConnectionSecret.
+export const coreDatabaseServer = pgTable(
+  "CORE_DatabaseServer",
+  {
+    Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+    NewId: uuid("NewId").notNull().defaultRandom().unique(),
+    Name: varchar("Name", { length: 100 }).notNull(),
+    Provider: varchar("Provider", { length: 30 }).notNull(),
+    LoginMethod: varchar("LoginMethod", { length: 30 }).notNull().default("email"),
+    LoginAccount: varchar("LoginAccount", { length: 255 }).notNull().default(""),
+    ConnectionSecret: text("ConnectionSecret").notNull(),
+    ...auditColumns,
+  },
+  (t) => [uniqueIndex("CORE_DatabaseServer_Name_key").on(t.Name)]
+);
+
+export const dataNotification = pgTable("DATA_Notifications", {
+  Id: integer("Id").primaryKey().generatedAlwaysAsIdentity(),
+  UserId: integer("UserId").notNull().references(() => coreUser.Id, { onDelete: "cascade" }),
+  IssueId: varchar("IssueId", { length: 100 }).notNull(),
+  Title: varchar("Title", { length: 255 }).notNull(),
+  Description: text("Description").notNull().default(""),
+  Href: varchar("Href", { length: 500 }).notNull(),
+  IsRead: boolean("IsRead").notNull().default(false),
+  CreatedDate: timestamp("CreatedDate").notNull().defaultNow(),
+}, (table) => [index("DATA_Notifications_UserId_CreatedDate_idx").on(table.UserId, table.CreatedDate)]);
 
 // Nilai-nilai kategori (Settings → Categories). CategoryName = nama kategorinya (mis. "Audit Trail Outcome"),
 // Name = salah satu nilainya (mis. "Success"). Satu nilai satu baris.

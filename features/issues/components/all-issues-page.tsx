@@ -2,19 +2,19 @@
 
   import Link from "next/link";
   import { useEffect, useMemo, useState } from "react";
-  import { ArrowDown, ArrowUp, Download, Equal, Eye, ListFilter, Pencil, Plus, Search, ShieldAlert, TimerReset, TriangleAlert } from "lucide-react";
+  import { ArrowDown, ArrowUp, Download, Equal, ListFilter, Plus, ShieldAlert, TimerReset, TriangleAlert } from "lucide-react";
 
   import { AppShell } from "@/components/layout/app-shell";
   import { Badge } from "@/components/ui/badge";
   import { Button } from "@/components/ui/button";
   import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
   import { Input } from "@/components/ui/input";
+  import { SearchInput } from "@/components/shared/search-input";
   import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
   import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
   import { TablePagination } from "@/components/ui/table-pagination";
   import {
     priorityVariant,
-    statusVariant,
     type IssueRecord,
     type IssueStatus,
     type Priority,
@@ -26,11 +26,12 @@
   const PAGE_SIZE = 10;
 
   function statusBadgeClass(status: IssueStatus) {
-    if (status === "Done") return "border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
-    if (status === "In review") return "border-violet-500/20 bg-violet-500/10 text-violet-700 dark:text-violet-400";
-    if (status === "Investigating") return "border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400";
-    if (status === "Ready") return "border-blue-500/20 bg-blue-500/10 text-blue-700 dark:text-blue-400";
-    if (status === "Backlog") return "border-slate-500/20 bg-slate-500/10 text-slate-700 dark:text-slate-300";
+    if (status === "Done") return "border-transparent bg-emerald-600 text-white dark:bg-emerald-600 dark:text-white";
+    if (status === "In review") return "border-transparent bg-violet-600 text-white dark:bg-violet-600 dark:text-white";
+    if (status === "Investigating") return "border-transparent bg-amber-600 text-white dark:bg-amber-600 dark:text-white";
+    if (status === "Ready") return "border-transparent bg-blue-600 text-white dark:bg-blue-600 dark:text-white";
+    if (status === "Backlog") return "border-transparent bg-slate-600 text-white dark:bg-slate-600 dark:text-white";
+    if (status === "Draft") return "border-transparent bg-gray-500 text-white dark:bg-gray-500 dark:text-white";
     return "border-border bg-muted text-muted-foreground";
   }
 
@@ -105,23 +106,20 @@
         </div>
 
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap lg:w-auto lg:justify-end">
-          <div className="flex w-full min-w-0 sm:min-w-56 items-center gap-2 rounded-xl border bg-card px-3 sm:w-auto">
-            <Search className="size-4 text-muted-foreground" />
-            <Input
+          <SearchInput
+            className="w-full rounded-xl sm:min-w-56 sm:w-auto"
               aria-label="Search issues"
-              className="border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
               placeholder="Search ticket id, title, or label..."
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
-            />
-          </div>
+          />
 
           <Select value={status} onValueChange={(value) => onStatusChange(value as StatusFilter)}>
-            <SelectTrigger className="h-9 w-auto min-w-[88px] px-2.5">
-              <SelectValue placeholder="all" />
+            <SelectTrigger className="h-9 w-auto min-w-[110px] px-2.5">
+              <SelectValue placeholder="All Status">{status === "all" ? "All Status" : undefined}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">all</SelectItem>
+              <SelectItem value="all">All Status</SelectItem>
               <SelectItem value="Draft">Draft</SelectItem>
               <SelectItem value="Backlog">Backlog</SelectItem>
               <SelectItem value="Ready">Ready</SelectItem>
@@ -135,11 +133,11 @@
             value={priority}
             onValueChange={(value) => onPriorityChange(value as PriorityFilter)}
           >
-            <SelectTrigger className="h-9 w-auto min-w-[88px] px-2.5">
-              <SelectValue placeholder="all" />
+            <SelectTrigger className="h-9 w-auto min-w-[115px] px-2.5">
+              <SelectValue placeholder="All Priority">{priority === "all" ? "All Priority" : undefined}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">all</SelectItem>
+              <SelectItem value="all">All Priority</SelectItem>
               <SelectItem value="Critical">Critical</SelectItem>
               <SelectItem value="High">High</SelectItem>
               <SelectItem value="Medium">Medium</SelectItem>
@@ -148,11 +146,11 @@
           </Select>
 
           <Select value={label} onValueChange={(value) => onLabelChange(value as LabelFilter)}>
-            <SelectTrigger className="h-9 w-auto min-w-[88px] px-2.5">
-              <SelectValue placeholder="all" />
+            <SelectTrigger className="h-9 w-auto min-w-[105px] px-2.5">
+              <SelectValue placeholder="All Labels">{label === "all" ? "All Labels" : undefined}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">all</SelectItem>
+              <SelectItem value="all">All Labels</SelectItem>
               <SelectItem value="None">None</SelectItem>
               {labels.map((item) => (
                 <SelectItem key={item} value={item}>
@@ -201,7 +199,10 @@
         });
     }, []);
 
-    const issueRows = issues ?? [];
+    const issueRows = useMemo(
+      () => issues ?? [],
+      [issues]
+    );
     const stats = [
       { title: "Total open", value: issueRows.filter((issue) => issue.status !== "Done" && issue.status !== "Draft").length, change: "Live", note: "Submitted issues", icon: TimerReset },
       { title: "In progress", value: issueRows.filter((issue) => ["Investigating", "In review"].includes(issue.status)).length, change: "Live", note: "Investigating or in review", icon: ListFilter },
@@ -335,23 +336,22 @@
               <Table className="table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[10%]">Ticket ID</TableHead>
-                    <TableHead className="w-[28%]">Title</TableHead>
-                    <TableHead className="w-[10%]">Label</TableHead>
-                    <TableHead className="w-[10%]">Project</TableHead>
-                    <TableHead className="w-[12%]">Status</TableHead>
-                    <TableHead className="w-[10%]">Priority</TableHead>
+                    <TableHead className="w-[12%]">Ticket ID</TableHead>
+                    <TableHead className="w-[30%]">Title</TableHead>
+                    <TableHead className="w-[11%]">Label</TableHead>
+                    <TableHead className="w-[11%]">Project</TableHead>
+                    <TableHead className="w-[13%]">Status</TableHead>
+                    <TableHead className="w-[11%]">Priority</TableHead>
                     <TableHead className="w-[12%]">Created date</TableHead>
-                    <TableHead className="w-[8%]">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {issues === null ? (
-                    <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">Loading issues...</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">Loading issues...</TableCell></TableRow>
                   ) : paginatedIssues.length ? (
                     paginatedIssues.map((issue) => (
                       <TableRow key={issue.id}>
-                        <TableCell className="font-medium whitespace-normal break-words">{issue.id}</TableCell>
+                        <TableCell className="font-medium whitespace-normal break-words"><Link className="text-primary hover:underline" href={`/issues/${issue.detailId ?? issue.id}${issue.status === "Draft" ? "/edit" : ""}`}>{issue.id}</Link></TableCell>
                         <TableCell className="min-w-0">
                           <p className="truncate font-medium" title={issue.title}>{issue.title}</p>
                         </TableCell>
@@ -362,7 +362,7 @@
                           {issue.team}
                         </TableCell>
                         <TableCell className="whitespace-normal">
-                          <Badge variant={statusVariant(issue.status)} className={statusBadgeClass(issue.status)}>{issue.status}</Badge>
+                          <Badge variant="outline" className={statusBadgeClass(issue.status)}>{issue.status}</Badge>
                         </TableCell>
                         <TableCell className="whitespace-normal">
                           <Badge variant={priorityVariant(issue.priority)}>
@@ -373,17 +373,11 @@
                         <TableCell className="text-muted-foreground whitespace-normal">
                           {formatDate(issue.createdAt)}
                         </TableCell>
-                        <TableCell className="whitespace-normal">
-                          <div className="flex gap-2">
-                            <Button nativeButton={false} render={<Link href={`/issues/${issue.detailId ?? issue.id}`} />} size="sm" variant="outline"><Eye /></Button>
-                            <Button nativeButton={false} render={<Link href={`/issues/${issue.detailId ?? issue.id}/edit`} />} size="icon-sm" variant="outline" aria-label={`Edit ${issue.id}`}><Pencil /></Button>
-                          </div>
-                        </TableCell>
                       </TableRow>
                     ))
                   ) : (
                     <TableRow>
-                      <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                      <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                         No issues match the current filters.
                       </TableCell>
                     </TableRow>

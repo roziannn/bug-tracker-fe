@@ -56,6 +56,10 @@ export type MenuInput = z.infer<typeof menuSchema>;
 export const menuVisibleSchema = z.object({ visible: z.boolean() });
 
 export const menuMoveSchema = z.object({ direction: z.union([z.literal(-1), z.literal(1)]) });
+export const menuReorderSchema = z.object({
+  code: z.string().trim().min(1, "Menu code is required").max(150),
+  direction: z.union([z.literal(-1), z.literal(1)]),
+});
 
 export const roleAccessSchema = z.object({
   menus: z.array(z.string()).default([]),
@@ -122,6 +126,11 @@ export const createProjectSchema = z
       .refine((value) => value === "" || parseDateOnly(value) !== null, "Go Live date is invalid"),
     tags: z.array(z.number().int().positive()).max(50, "Too many tags").default([]),
     repositories: z.array(z.string().trim().max(255, "Repository must be at most 255 characters")).max(50, "Too many repositories").default([]),
+    techStack: z.array(z.object({
+      category: z.enum(["Database", "Frontend", "Backend"]),
+      technology: z.string().trim().min(1, "Technology is required").max(100, "Technology must be at most 100 characters"),
+      version: z.string().trim().min(1, "Version is required").max(50, "Version must be at most 50 characters"),
+    })).max(30, "Too many technologies").default([]),
     environments: z.record(z.string(), z.string()).default({}),
     phases: z
       .array(
@@ -130,9 +139,17 @@ export const createProjectSchema = z
             name: z.string().trim().min(1, "Phase name is required").max(100, "Phase name must be at most 100 characters"),
             start: dateOnly,
             end: dateOnly,
+            actualStart: z.string().default("").refine((value) => value === "" || parseDateOnly(value) !== null, "Actual start date is invalid"),
+            actualEnd: z.string().default("").refine((value) => value === "" || parseDateOnly(value) !== null, "Actual end date is invalid"),
           })
           .refine((phase) => parseDateOnly(phase.end)! >= parseDateOnly(phase.start)!, {
             message: "A phase end date must be on or after its start date",
+          })
+          .refine((phase) => (phase.actualStart === "") === (phase.actualEnd === ""), {
+            message: "Enter both actual start and end dates, or leave both empty",
+          })
+          .refine((phase) => !phase.actualStart || parseDateOnly(phase.actualEnd)! >= parseDateOnly(phase.actualStart)!, {
+            message: "An actual end date must be on or after its start date",
           })
       )
       .max(50, "Too many phases")

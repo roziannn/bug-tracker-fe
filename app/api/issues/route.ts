@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { fail, handleError, ok } from "@/lib/api";
 import { getSession } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { sendBugNotification } from "@/lib/services/email.service";
 import { addIssueActivity } from "@/repositories/issue-activity.repository";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export async function GET() {
   }
 }
 
-type EvidenceInput = { name: string; size: number };
+type EvidenceInput = { name: string; size: number; mimeType?: string; storageKey?: string };
 type IssueInput = {
   issueId?: string;
   title?: string;
@@ -73,15 +74,17 @@ export async function POST(req: NextRequest) {
     const status = body.status!;
     const title = body.title?.trim() ?? "";
     const description = body.description?.trim() ?? "";
-    const evidence = Array.isArray(body.evidence) ? body.evidence.filter((file) => typeof file.name === "string" && Number.isFinite(file.size)) : [];
+    const evidence = Array.isArray(body.evidence) ? body.evidence.filter((file) => file && typeof file.name === "string" && file.name.length <= 255 && Number.isInteger(file.size) && file.size >= 0 && (file.storageKey === undefined || (file.size > 0 && file.size <= 5 * 1024 * 1024 && typeof file.storageKey === "string" && /^issues\/[0-9a-f-]{36}\//i.test(file.storageKey)))) : [];
+    if (Array.isArray(body.evidence) && evidence.length !== body.evidence.length) return fail("Invalid issue evidence", 400);
+    if (!title) return fail("Title is required", 400);
     if (status !== "Draft" && (!title || !description || !body.classificationId || !body.picId || !body.projectId || !evidence.length)) {
       return fail("Lengkapi semua field wajib dan evidence sebelum submit issue", 400);
     }
     if (title.length > 255) return fail("Title must be 255 characters or fewer", 400);
     if (!CRITICALITIES.includes(body.criticality ?? "Tier 2 - Major")) return fail("Invalid criticality tier", 400);
 
-    const classificationId = Number.isInteger(body.classificationId) ? body.classificationId : null;
-    const picId = Number.isInteger(body.picId) ? body.picId : null;
+    const classificationId = typeof body.classificationId === "number" && Number.isInteger(body.classificationId) ? body.classificationId : null;
+    const picId = typeof body.picId === "number" && Number.isInteger(body.picId) ? body.picId : null;
     let projectId: number | null = null;
     if (body.projectId) {
       if (!GUID.test(body.projectId)) return fail("Invalid project", 400);
@@ -115,6 +118,9 @@ export async function POST(req: NextRequest) {
       if (updated[0]) {
         const action = previous[0].Status === "Draft" && status !== "Draft" ? "Issue submitted" : status === "Draft" ? "Draft saved" : "Issue updated";
         await addIssueActivity(updated[0].Id, actor, action, title || "Issue details updated");
+        if (previous[0].Status === "Draft" && status !== "Draft") {
+          await notifyIssue(updated[0].NewId, title, description, body.criticality ?? "Tier 2 - Major", status, actor, picId);
+        }
       }
       return updated[0] ? ok(updated[0]) : fail("Draft not found", 404);
     }
@@ -125,8 +131,51 @@ export async function POST(req: NextRequest) {
       [title, description, status, classificationId, body.criticality ?? "Tier 2 - Major", picId, projectId, JSON.stringify(evidence), createdBy]
     );
     await addIssueActivity(created[0].Id, actor, status === "Draft" ? "Draft created" : "Issue submitted", title || "Issue created");
+    if (status !== "Draft") {
+      await notifyIssue(created[0].NewId, title, description, body.criticality ?? "Tier 2 - Major", status, actor, picId);
+    }
     return ok(created[0], 201);
   } catch (err) {
     return handleError(err);
+  }
+}
+
+async function notifyIssue(
+  newId: string,
+  title: string,
+  description: string,
+  priority: string,
+  status: string,
+  reportedBy: string,
+  picId: number | null,
+) {
+  if (!picId) return;
+
+  try {
+    const recipients = await query<{ Id: number; Name: string; Email: string }>(
+      `SELECT "Id", "Name", "Email" FROM "CORE_User" WHERE "Id" = $1 AND "IsActive" = true`,
+      [picId],
+    );
+    const recipient = recipients[0];
+    if (!recipient?.Email) return;
+
+    await sendBugNotification(recipient.Email, {
+      bugId: newId,
+      title,
+      description,
+      priority,
+      status,
+      reportedBy,
+      assignedTo: recipient.Name,
+      bugUrl: `https://bugtracker-frt.vercel.app/issues/${encodeURIComponent(newId)}`,
+    });
+    await query(
+      `INSERT INTO "DATA_Notifications" ("UserId", "IssueId", "Title", "Description", "Href")
+       VALUES ($1, $2, $3, $4, $5)`,
+      [recipient.Id, newId, `Issue baru ditugaskan: ${newId}`, title || description, `/issues/${encodeURIComponent(newId)}`],
+    );
+  } catch (error) {
+    // Email delivery is best effort: a mail provider failure must not undo a saved issue.
+    console.error(`Failed to send issue notification for ${newId}`, error);
   }
 }
