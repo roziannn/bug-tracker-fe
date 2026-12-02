@@ -463,9 +463,9 @@ export function DashboardOverview() {
 
           <div className="grid gap-4 xl:grid-cols-3">
             {[
-              { title: "Requests by status", data: requestsByStatus, key: "status" },
-              { title: "Requests by priority", data: requestsByPriority, key: "priority" },
-              { title: "Requests by type", data: requestsByType, key: "type" },
+              { title: "Requests by status", data: requestsByStatus.map(({ status, requests }) => ({ label: status, requests })) },
+              { title: "Requests by priority", data: requestsByPriority.map(({ priority, requests }) => ({ label: priority, requests })) },
+              { title: "Requests by type", data: requestsByType.map(({ type, requests }) => ({ label: type, requests })) },
             ].map((chart) => (
               <Card key={chart.title}>
                 <CardHeader><CardTitle>{chart.title}</CardTitle></CardHeader>
@@ -474,7 +474,7 @@ export function DashboardOverview() {
                     <ChartContainer className="h-55 w-full" config={serviceRequestChartConfig}>
                       <BarChart accessibilityLayer data={chart.data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                         <CartesianGrid vertical={false} />
-                        <XAxis dataKey={chart.key} tick={{ fill: "var(--foreground)", fillOpacity: 0.85 }} axisLine={false} tickLine={false} tickMargin={8} />
+                        <XAxis dataKey="label" tick={{ fill: "var(--foreground)", fillOpacity: 0.85 }} axisLine={false} tickLine={false} tickMargin={8} />
                         <YAxis allowDecimals={false} tick={{ fill: "var(--foreground)", fillOpacity: 0.85 }} axisLine={false} tickLine={false} width={28} />
                         <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
                         <Bar dataKey="requests" fill="var(--color-requests)" radius={8} />
