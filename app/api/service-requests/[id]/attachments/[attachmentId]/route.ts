@@ -15,6 +15,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
     const file = await getServiceRequestAttachment(id, fileId);
     if (!file || (!file.Content && !file.StorageKey)) return fail("Attachment not found", 404);
     if (file.StorageKey) return Response.redirect(getTigrisDownloadUrl(file.StorageKey, file.Name), 302);
+    if (!file.Content) return fail("Attachment not found", 404);
     return new Response(new Blob([Uint8Array.from(file.Content)]), { headers: { "Content-Type": file.MimeType || "application/octet-stream", "Content-Length": String(file.Size), "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.Name)}`, "X-Content-Type-Options": "nosniff" } });
   } catch (error) { return handleError(error); }
 }
