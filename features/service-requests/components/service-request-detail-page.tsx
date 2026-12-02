@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AlignLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesColumn, Check, CheckCircle2, CircleAlert, CircleDot, CircleX, ClipboardCheck, ClipboardList, Download, ExternalLink, FileUp, FolderKanban, History, MessageSquare, Pause, Paperclip, Reply, RotateCcw, Save, Send, SquarePen, Trash2, UserRound, X, XCircle } from "lucide-react";
+import { AlignLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesColumn, Check, CheckCircle2, CircleAlert, CircleDot, CircleX, ClipboardCheck, ClipboardList, Download, ExternalLink, FileUp, FolderKanban, History, MessageSquare, Pause, Paperclip, Reply, RotateCcw, Save, Send, SquarePen, Trash2, UserRound, XCircle } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

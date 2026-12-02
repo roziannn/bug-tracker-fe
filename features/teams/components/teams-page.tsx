@@ -18,7 +18,7 @@ import { appToast } from "@/lib/app-toast";
 import { formatDate } from "@/lib/date";
 import { requestJson } from "@/lib/request";
 import { cn } from "@/lib/utils";
-import { ACCESS_LEVELS, ACCESS_LEVEL_LABELS, DEFAULT_ACCESS_LEVEL, type AccessLevel } from "@/features/teams/data/team-options";
+import { DEFAULT_ACCESS_LEVEL, type AccessLevel } from "@/features/teams/data/team-options";
 import type { Category, Paged, Team, TeamMember, User } from "@/types";
 
 const PAGE_SIZE = 10;
